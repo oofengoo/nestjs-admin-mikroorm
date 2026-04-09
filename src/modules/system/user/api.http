@@ -1,0 +1,50 @@
+### 创建用户
+POST http://localhost:3000/system/user/create HTTP/1.1
+content-type: application/json
+
+{
+    "username": "larry",
+    "password": "password123",
+    "email": "larry@example.com"
+}
+
+### 创建用户（不带邮箱）
+POST http://localhost:3000/system/user/create HTTP/1.1
+content-type: application/json
+
+{
+    "username": "john_doe",
+    "password": "mypassword"
+}
+
+### 查询用户列表
+GET http://localhost:3000/system/user/list?pageIndex=1&pageSize=10 HTTP/1.1
+
+### 查询用户详情
+GET http://localhost:3000/system/user/detail?id=1 HTTP/1.1
+
+### 更新用户
+POST http://localhost:3000/system/user/update HTTP/1.1
+content-type: application/json
+
+{
+    "id": 1,
+    "username": "larry_updated",
+    "email": "larry_new@example.com"
+}
+
+### 删除用户
+POST http://localhost:3000/system/user/delete HTTP/1.1
+content-type: application/json
+
+{
+    "id": 1
+}
+
+### 批量删除用户
+POST http://localhost:3000/system/user/batchDelete HTTP/1.1
+content-type: application/json
+
+{
+    "ids": [1, 2, 3]
+}

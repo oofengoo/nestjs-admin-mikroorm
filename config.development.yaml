@@ -1,0 +1,42 @@
+# 开发环境配置
+# 此文件会覆盖 config.yaml 中的相应配置
+
+# 应用配置
+app:
+  name: nest-mysql-mikro-dev
+  port: 3000
+  version: 1.0.0-dev
+  description: NestJS + MySQL + MikroORM 开发环境
+
+# 日志配置
+log:
+  level: debug
+  dir: logs
+  maxLogSize: 10M
+  backups: 3
+  compress: false
+  daysToKeep: 7
+
+# 数据库配置
+database:
+  host: localhost
+  port: 3306
+  username: root
+  password: "123456"
+  database: nest_mikroorm
+
+# redis配置
+redis:
+  host: localhost
+  port: 6379
+  password: ""
+  db: 0
+# JWT配置
+jwt:
+  secret: dev-jwt-secret-key-for-development-only
+  expiresIn: 24h # 开发环境延长过期时间
+
+# Swagger配置
+swagger:
+  enable: true
+  path: api-docs

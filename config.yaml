@@ -1,0 +1,38 @@
+# 应用配置
+app:
+  name: nest-mysql-mikro
+  port: 3000
+  version: 1.0.0
+  description: NestJS + MySQL + MikroORM 应用
+
+# 日志配置
+log:
+  level: info
+  dir: logs
+  maxLogSize: 10M
+  backups: 3
+  compress: true
+  daysToKeep: 30
+
+# 数据库配置
+database:
+  host: localhost
+  port: 3306
+  username: root
+  password: "123456"
+  database: nest_mikroorm
+# redis配置
+redis:
+  host: localhost
+  port: 6379
+  password: ""
+  db: 0
+
+# JWT配置
+jwt:
+  secret: your-super-secret-jwt-key-change-this-in-production
+  expiresIn: 1h
+
+swagger:
+  enable: true
+  path: documentation
