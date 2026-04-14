@@ -1,10 +1,9 @@
-import { ConfigService } from "@nestjs/config";
 import { Injectable } from "@nestjs/common";
-import { isEmpty } from "@/utils/validation";
-import { SqlHighlighter } from "@mikro-orm/sql-highlighter";
-import { ReflectMetadataProvider } from "@mikro-orm/decorators/legacy";
+import { ConfigService } from "@nestjs/config";
 import { defineConfig } from "@mikro-orm/mysql";
+import { SqlHighlighter } from "@mikro-orm/sql-highlighter";
 import { join } from "path";
+import { isEmpty } from "@/utils/validation";
 
 @Injectable()
 export class AppConfigService {
@@ -67,7 +66,6 @@ export class AppConfigService {
     };
   }
 
-  // MikroORM 配置
   get mikroOrmConfig() {
     return defineConfig({
       host: this.databaseConfig.host,
@@ -77,7 +75,6 @@ export class AppConfigService {
       dbName: this.databaseConfig.database,
       entities: [join(__dirname, "../../entities/**/*.entity{.ts,.js}")],
       entitiesTs: [join(__dirname, "../../entities/**/*.entity.ts")],
-      metadataProvider: ReflectMetadataProvider,
       migrations: {
         path: join(__dirname, "../../../migrations"),
         pathTs: join(__dirname, "../../../migrations"),
@@ -91,20 +88,14 @@ export class AppConfigService {
     }) as any;
   }
 
-  /**
-   * 获取配置项（必填）
-   */
   private get<T = string>(key: string): T {
     const value = this.configService.get<T>(key);
     if (isEmpty(value)) {
-      throw new Error(`配置项 ${key} 未设置或为空`);
+      throw new Error(`Config key ${key} is missing or empty`);
     }
     return value as T;
   }
 
-  /**
-   * 获取配置项（可选）
-   */
   private getOptional<T = string>(key: string, defaultValue?: T): T | undefined {
     const value = this.configService.get<T>(key);
     return isEmpty(value) ? defaultValue : value;

@@ -1,9 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "@mikro-orm/mysql";
-import { Menu, MenuType } from "@/entities/menu.entity";
-import { Permission, PermissionType } from "@/entities/permission.entity";
-import { MenuPermission } from "@/entities/menu-permission.entity";
-import { RolePermission } from "@/entities/role-permission.entity";
+import { type Menu, MenuSchema, MenuType } from "@/entities/menu.entity";
+import { type MenuPermission, MenuPermissionSchema } from "@/entities/menu-permission.entity";
+import { type Permission, PermissionSchema, PermissionType } from "@/entities/permission.entity";
+import { RolePermissionSchema } from "@/entities/role-permission.entity";
 import { BusinessException } from "@/common/exceptions/business.exception";
 import { CreateMenuParams, MenuPermissionDraftParams, UpdateMenuParams } from "./menu.params";
 import { MenuErrorCode, MenuPermissionInfo, MenuTreeNode } from "./menu.result";
@@ -17,16 +17,17 @@ export class MenuService {
     await this.ensurePathAvailable(param.path);
     await this.ensureParentExists(param.parentId);
 
-    const menu = new Menu();
-    menu.name = param.name;
-    menu.code = param.code;
-    menu.path = param.path;
-    menu.parentId = param.parentId;
-    menu.sort = param.sort ?? 0;
-    menu.icon = param.icon;
-    menu.type = param.type ?? MenuType.MENU;
-    menu.hidden = param.hidden ?? false;
-    menu.isEnabled = param.isEnabled ?? true;
+    const menu = this.em.create(MenuSchema, {
+      name: param.name,
+      code: param.code,
+      path: param.path,
+      parentId: param.parentId,
+      sort: param.sort ?? 0,
+      icon: param.icon,
+      type: param.type ?? MenuType.MENU,
+      hidden: param.hidden ?? false,
+      isEnabled: param.isEnabled ?? true,
+    });
 
     await this.em.transactional(async (em) => {
       em.persist(menu);
@@ -36,13 +37,13 @@ export class MenuService {
   }
 
   async findById(id: number): Promise<MenuTreeNode | null> {
-    const menu = await this.em.findOne(Menu, { id });
+    const menu = await this.em.findOne(MenuSchema, { id });
     if (!menu) {
       return null;
     }
 
     const relations = await this.em.find(
-      MenuPermission,
+      MenuPermissionSchema,
       { menu: id },
       {
         populate: ["permission"],
@@ -63,9 +64,9 @@ export class MenuService {
   }
 
   async update(id: number, param: UpdateMenuParams): Promise<void> {
-    const menu = await this.em.findOne(Menu, { id });
+    const menu = await this.em.findOne(MenuSchema, { id });
     if (!menu) {
-      throw new BusinessException("菜单不存在", MenuErrorCode.MENU_NOT_FOUND, {
+      throw new BusinessException("Menu not found", MenuErrorCode.MENU_NOT_FOUND, {
         id,
       });
     }
@@ -124,26 +125,34 @@ export class MenuService {
   }
 
   async delete(id: number): Promise<void> {
-    const menu = await this.em.findOne(Menu, { id });
+    const menu = await this.em.findOne(MenuSchema, { id });
     if (!menu) {
-      throw new BusinessException("菜单不存在", MenuErrorCode.MENU_NOT_FOUND, {
+      throw new BusinessException("Menu not found", MenuErrorCode.MENU_NOT_FOUND, {
         id,
       });
     }
 
-    const childCount = await this.em.count(Menu, { parentId: id });
+    const childCount = await this.em.count(MenuSchema, { parentId: id });
     if (childCount > 0) {
-      throw new BusinessException("该菜单存在子菜单，无法删除", MenuErrorCode.HAS_CHILDREN, {
-        id,
-        childCount,
-      });
+      throw new BusinessException(
+        "Menu has child menus and cannot be deleted",
+        MenuErrorCode.HAS_CHILDREN,
+        {
+          id,
+          childCount,
+        }
+      );
     }
 
     await this.em.transactional(async (em) => {
-      const relations = await em.find(MenuPermission, { menu: id }, { populate: ["permission"] });
+      const relations = await em.find(
+        MenuPermissionSchema,
+        { menu: id },
+        { populate: ["permission"] }
+      );
 
       for (const relation of relations) {
-        await em.nativeDelete(RolePermission, { permission: relation.permission.id });
+        await em.nativeDelete(RolePermissionSchema, { permission: relation.permission.id });
         em.remove(relation.permission);
         em.remove(relation);
       }
@@ -155,7 +164,7 @@ export class MenuService {
 
   async findAll(): Promise<MenuTreeNode[]> {
     const menus = await this.em.find(
-      Menu,
+      MenuSchema,
       {},
       {
         orderBy: { sort: "ASC", id: "ASC" },
@@ -163,7 +172,7 @@ export class MenuService {
     );
 
     const relations = await this.em.find(
-      MenuPermission,
+      MenuPermissionSchema,
       {},
       {
         populate: ["permission", "menu"],
@@ -180,18 +189,18 @@ export class MenuService {
   }
 
   private async ensureCodeAvailable(code: string, excludeId?: number): Promise<void> {
-    const existingMenu = await this.em.findOne(Menu, { code });
+    const existingMenu = await this.em.findOne(MenuSchema, { code });
     if (existingMenu && existingMenu.id !== excludeId) {
-      throw new BusinessException("菜单编码已存在", MenuErrorCode.CODE_EXISTS, {
+      throw new BusinessException("Menu code already exists", MenuErrorCode.CODE_EXISTS, {
         code,
       });
     }
   }
 
   private async ensurePathAvailable(path: string, excludeId?: number): Promise<void> {
-    const existingMenu = await this.em.findOne(Menu, { path });
+    const existingMenu = await this.em.findOne(MenuSchema, { path });
     if (existingMenu && existingMenu.id !== excludeId) {
-      throw new BusinessException("菜单路径已存在", MenuErrorCode.PATH_EXISTS, {
+      throw new BusinessException("Menu path already exists", MenuErrorCode.PATH_EXISTS, {
         path,
       });
     }
@@ -203,14 +212,18 @@ export class MenuService {
     }
 
     if (excludeId !== undefined && parentId === excludeId) {
-      throw new BusinessException("父菜单不能是自己", MenuErrorCode.INVALID_PERMISSION_CONFIG, {
-        parentId,
-      });
+      throw new BusinessException(
+        "Parent menu cannot be itself",
+        MenuErrorCode.INVALID_PERMISSION_CONFIG,
+        {
+          parentId,
+        }
+      );
     }
 
-    const parent = await this.em.findOne(Menu, { id: parentId });
+    const parent = await this.em.findOne(MenuSchema, { id: parentId });
     if (!parent) {
-      throw new BusinessException("父菜单不存在", MenuErrorCode.PARENT_NOT_FOUND, {
+      throw new BusinessException("Parent menu not found", MenuErrorCode.PARENT_NOT_FOUND, {
         parentId,
       });
     }
@@ -233,7 +246,7 @@ export class MenuService {
       } else {
         drafts.unshift({
           actionCode: "view",
-          name: "查看",
+          name: "View",
           type: PermissionType.ENTRY,
           sort: 0,
         });
@@ -244,7 +257,7 @@ export class MenuService {
     for (const permission of drafts) {
       if (actionCodeSet.has(permission.actionCode)) {
         throw new BusinessException(
-          "同一个菜单下不能配置重复的权限动作代码",
+          "Duplicate permission action codes are not allowed under the same menu",
           MenuErrorCode.INVALID_PERMISSION_CONFIG,
           {
             actionCode: permission.actionCode,
@@ -263,7 +276,7 @@ export class MenuService {
     drafts?: MenuPermissionDraftParams[]
   ): Promise<void> {
     const existingRelations = await em.find(
-      MenuPermission,
+      MenuPermissionSchema,
       { menu: menu.id },
       { populate: ["permission"] }
     );
@@ -274,7 +287,7 @@ export class MenuService {
         actionCode: relation.permission.actionCode,
         name: relation.permission.name,
         type: relation.permission.type,
-        description: relation.permission.description,
+        description: relation.permission.description ?? undefined,
         sort: relation.permission.sort,
       }));
 
@@ -286,19 +299,23 @@ export class MenuService {
 
     for (const permission of normalizedDrafts) {
       const fullCode = this.buildPermissionCode(menu.code, permission.actionCode);
-      const existingPermission = await em.findOne(Permission, { code: fullCode });
+      const existingPermission = await em.findOne(PermissionSchema, { code: fullCode });
       const currentRelation = existingByActionCode.get(permission.actionCode);
 
       if (existingPermission && existingPermission.id !== currentRelation?.permission.id) {
-        throw new BusinessException("权限代码已存在", MenuErrorCode.PERMISSION_CODE_EXISTS, {
-          code: fullCode,
-        });
+        throw new BusinessException(
+          "Permission code already exists",
+          MenuErrorCode.PERMISSION_CODE_EXISTS,
+          {
+            code: fullCode,
+          }
+        );
       }
     }
 
     for (const relation of existingRelations) {
       if (!nextActionCodes.has(relation.permission.actionCode)) {
-        await em.nativeDelete(RolePermission, { permission: relation.permission.id });
+        await em.nativeDelete(RolePermissionSchema, { permission: relation.permission.id });
         em.remove(relation.permission);
         em.remove(relation);
       }
@@ -320,18 +337,20 @@ export class MenuService {
         continue;
       }
 
-      const permission = new Permission();
-      permission.code = code;
-      permission.name = permissionDraft.name;
-      permission.moduleCode = menu.code;
-      permission.actionCode = permissionDraft.actionCode;
-      permission.type = permissionDraft.type ?? PermissionType.ACTION;
-      permission.description = permissionDraft.description;
-      permission.sort = permissionDraft.sort ?? 0;
+      const permission = em.create(PermissionSchema, {
+        code,
+        name: permissionDraft.name,
+        moduleCode: menu.code,
+        actionCode: permissionDraft.actionCode,
+        type: permissionDraft.type ?? PermissionType.ACTION,
+        description: permissionDraft.description,
+        sort: permissionDraft.sort ?? 0,
+      });
 
-      const menuPermission = new MenuPermission();
-      menuPermission.menu = menu;
-      menuPermission.permission = permission;
+      const menuPermission = em.create(MenuPermissionSchema, {
+        menu,
+        permission,
+      });
 
       em.persist(permission);
       em.persist(menuPermission);
@@ -393,7 +412,7 @@ export class MenuService {
       actionCode: permission.actionCode,
       type: permission.type,
       sort: permission.sort,
-      description: permission.description,
+      description: permission.description ?? undefined,
     };
   }
 
@@ -403,9 +422,9 @@ export class MenuService {
       code: menu.code,
       name: menu.name,
       path: menu.path,
-      parentId: menu.parentId,
+      parentId: menu.parentId ?? undefined,
       sort: menu.sort,
-      icon: menu.icon,
+      icon: menu.icon ?? undefined,
       type: menu.type,
       hidden: menu.hidden,
       isEnabled: menu.isEnabled,

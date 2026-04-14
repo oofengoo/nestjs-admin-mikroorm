@@ -1,26 +1,21 @@
-import { Entity, PrimaryKey, ManyToOne, Index, Property } from "@mikro-orm/decorators/legacy";
-import { Menu } from "./menu.entity";
-import { Permission } from "./permission.entity";
+import { defineEntity, type InferEntity, p } from "@mikro-orm/core";
+import { MenuSchema } from "./menu.entity";
+import { PermissionSchema } from "./permission.entity";
 
-/**
- * 菜单权限关联
- * 定义某个菜单下可以配置哪些权限点
- */
-@Entity()
-@Index({ properties: ["menu", "permission"], options: { unique: true } })
-export class MenuPermission {
-  @PrimaryKey()
-  id!: number;
+export const MenuPermissionSchema = defineEntity({
+  name: "MenuPermission",
+  properties: {
+    id: p.integer().primary(),
+    menu: () => p.manyToOne(MenuSchema),
+    permission: () => p.manyToOne(PermissionSchema),
+    createdAt: p.datetime().onCreate(() => new Date()),
+    updatedAt: p
+      .datetime()
+      .onCreate(() => new Date())
+      .onUpdate(() => new Date()),
+  },
+  uniques: [{ properties: ["menu", "permission"] }],
+});
 
-  @ManyToOne(() => Menu)
-  menu!: Menu;
-
-  @ManyToOne(() => Permission)
-  permission!: Permission;
-
-  @Property({ onCreate: () => new Date() })
-  createdAt: Date = new Date();
-
-  @Property({ onUpdate: () => new Date(), onCreate: () => new Date() })
-  updatedAt: Date = new Date();
-}
+export type IMenuPermission = InferEntity<typeof MenuPermissionSchema>;
+export type MenuPermission = IMenuPermission;

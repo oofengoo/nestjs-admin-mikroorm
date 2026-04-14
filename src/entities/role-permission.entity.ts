@@ -1,26 +1,21 @@
-import { Entity, PrimaryKey, ManyToOne, Index, Property } from "@mikro-orm/decorators/legacy";
-import { Role } from "./role.entity";
-import { Permission } from "./permission.entity";
+import { defineEntity, type InferEntity, p } from "@mikro-orm/core";
+import { PermissionSchema } from "./permission.entity";
+import { RoleSchema } from "./role.entity";
 
-/**
- * 角色权限关联
- * 定义角色拥有的权限点
- */
-@Entity()
-@Index({ properties: ["role", "permission"], options: { unique: true } })
-export class RolePermission {
-  @PrimaryKey()
-  id!: number;
+export const RolePermissionSchema = defineEntity({
+  name: "RolePermission",
+  properties: {
+    id: p.integer().primary(),
+    role: () => p.manyToOne(RoleSchema),
+    permission: () => p.manyToOne(PermissionSchema),
+    createdAt: p.datetime().onCreate(() => new Date()),
+    updatedAt: p
+      .datetime()
+      .onCreate(() => new Date())
+      .onUpdate(() => new Date()),
+  },
+  uniques: [{ properties: ["role", "permission"] }],
+});
 
-  @ManyToOne(() => Role)
-  role!: Role;
-
-  @ManyToOne(() => Permission)
-  permission!: Permission;
-
-  @Property({ onCreate: () => new Date() })
-  createdAt: Date = new Date();
-
-  @Property({ onUpdate: () => new Date(), onCreate: () => new Date() })
-  updatedAt: Date = new Date();
-}
+export type IRolePermission = InferEntity<typeof RolePermissionSchema>;
+export type RolePermission = IRolePermission;

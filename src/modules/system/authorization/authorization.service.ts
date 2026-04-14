@@ -1,10 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "@mikro-orm/mysql";
-import { Menu, MenuType } from "@/entities/menu.entity";
-import { Permission, PermissionType } from "@/entities/permission.entity";
-import { MenuPermission } from "@/entities/menu-permission.entity";
-import { RolePermission } from "@/entities/role-permission.entity";
-import { UserRole } from "@/entities/user-role.entity";
+import { type Menu, MenuSchema, MenuType } from "@/entities/menu.entity";
+import { type MenuPermission, MenuPermissionSchema } from "@/entities/menu-permission.entity";
+import { PermissionSchema, PermissionType } from "@/entities/permission.entity";
+import { RolePermissionSchema } from "@/entities/role-permission.entity";
+import { UserRoleSchema } from "@/entities/user-role.entity";
 import { MenuPermissionInfo, MenuTreeNode } from "../menu/menu.result";
 import { UserAuthorizationResult } from "./authorization.result";
 
@@ -41,7 +41,7 @@ export class AuthorizationService {
   }
 
   async getUserAuthorization(userId: number): Promise<UserAuthorizationResult> {
-    const userRoles = await this.em.find(UserRole, { user: userId }, { populate: ["role"] });
+    const userRoles = await this.em.find(UserRoleSchema, { user: userId }, { populate: ["role"] });
     if (userRoles.length === 0) {
       return {
         roleCodes: [],
@@ -84,7 +84,7 @@ export class AuthorizationService {
 
   private async getAllPermissionCodes(): Promise<string[]> {
     const permissions = await this.em.find(
-      Permission,
+      PermissionSchema,
       { isEnabled: true },
       {
         orderBy: { sort: "ASC", id: "ASC" },
@@ -100,7 +100,7 @@ export class AuthorizationService {
     }
 
     const relations = await this.em.find(
-      RolePermission,
+      RolePermissionSchema,
       { role: { $in: roleIds } },
       {
         populate: ["permission"],
@@ -128,7 +128,7 @@ export class AuthorizationService {
     isSuperAdmin: boolean
   ): Promise<MenuTreeNode[]> {
     const menus = await this.em.find(
-      Menu,
+      MenuSchema,
       { isEnabled: true },
       {
         orderBy: { sort: "ASC", id: "ASC" },
@@ -136,7 +136,7 @@ export class AuthorizationService {
     );
 
     const relations = await this.em.find(
-      MenuPermission,
+      MenuPermissionSchema,
       { permission: { isEnabled: true } },
       {
         populate: ["menu", "permission"],
@@ -173,7 +173,7 @@ export class AuthorizationService {
         actionCode: permission.actionCode,
         type: permission.type,
         sort: permission.sort,
-        description: permission.description,
+        description: permission.description ?? undefined,
       });
     }
 
@@ -193,9 +193,9 @@ export class AuthorizationService {
         code: menu.code,
         name: menu.name,
         path: menu.path,
-        parentId: menu.parentId,
+        parentId: menu.parentId ?? undefined,
         sort: menu.sort,
-        icon: menu.icon,
+        icon: menu.icon ?? undefined,
         type: menu.type,
         hidden: menu.hidden,
         isEnabled: menu.isEnabled,

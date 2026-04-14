@@ -1,49 +1,46 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "@mikro-orm/mysql";
-import { Role } from "@/entities/role.entity";
-import { UserRole } from "@/entities/user-role.entity";
-import { Menu } from "@/entities/menu.entity";
-import { Permission } from "@/entities/permission.entity";
-import { MenuPermission } from "@/entities/menu-permission.entity";
-import { RolePermission } from "@/entities/role-permission.entity";
+import { type Menu, MenuSchema } from "@/entities/menu.entity";
+import { MenuPermissionSchema } from "@/entities/menu-permission.entity";
+import { type Permission, PermissionSchema } from "@/entities/permission.entity";
+import { type Role, RoleSchema } from "@/entities/role.entity";
+import { RolePermissionSchema } from "@/entities/role-permission.entity";
+import { UserRoleSchema } from "@/entities/user-role.entity";
 import { BusinessException } from "@/common/exceptions/business.exception";
+import { IPaginationRespData } from "@/common/interfaces/response.interface";
+import { extractFields } from "@/utils/mapper";
+import { toPage } from "@/utils/pagination";
 import {
   CreateRoleParams,
   QueryRoleParams,
-  UpdateRoleParams,
   SetPermissionsParams,
+  UpdateRoleParams,
 } from "./role.params";
 import {
-  RoleListResult,
   RoleErrorCode,
+  RoleListResult,
   RolePermissionInfo,
   RolePermissionTreeNode,
 } from "./role.result";
-import { toPage } from "@/utils/pagination";
-import { extractFields } from "@/utils/mapper";
-import { IPaginationRespData } from "@/common/interfaces/response.interface";
 
 @Injectable()
 export class RoleService {
   constructor(private readonly em: EntityManager) {}
 
   async create(param: CreateRoleParams) {
-    const existingRole = await this.em.findOne(Role, { code: param.code });
+    const existingRole = await this.em.findOne(RoleSchema, { code: param.code });
     if (existingRole) {
-      throw new BusinessException("角色代码已存在", RoleErrorCode.CODE_EXISTS, {
+      throw new BusinessException("Role code already exists", RoleErrorCode.CODE_EXISTS, {
         code: param.code,
       });
     }
 
-    const role = new Role();
-    role.name = param.name;
-    role.code = param.code;
-    if (param.description) {
-      role.description = param.description;
-    }
-    if (param.isSuperAdmin !== undefined) {
-      role.isSuperAdmin = param.isSuperAdmin;
-    }
+    const role = this.em.create(RoleSchema, {
+      name: param.name,
+      code: param.code,
+      ...(param.description ? { description: param.description } : {}),
+      ...(param.isSuperAdmin !== undefined ? { isSuperAdmin: param.isSuperAdmin } : {}),
+    });
 
     await this.em.persist(role).flush();
   }
@@ -57,34 +54,39 @@ export class RoleService {
       ...(name && { name: { $like: `%${name}%` } }),
     };
 
-    const [roles, total] = await this.em.findAndCount(Role, where, {
+    const [roles, total] = await this.em.findAndCount(RoleSchema, where, {
       limit: pageSize,
       offset: (pageIndex - 1) * pageSize,
       orderBy: { createdAt: "DESC" },
       fields: extractFields(RoleListResult),
     });
 
-    return toPage(roles, {
-      pageIndex,
-      pageSize,
-      total,
-    });
+    return toPage(
+      roles.map((role) => this.toRoleListResult(role)),
+      {
+        pageIndex,
+        pageSize,
+        total,
+      }
+    );
   }
 
   async findById(id: number): Promise<RoleListResult | null> {
-    return this.em.findOne(
-      Role,
+    const role = await this.em.findOne(
+      RoleSchema,
       { id },
       {
         fields: extractFields(RoleListResult),
       }
     );
+
+    return role ? this.toRoleListResult(role) : null;
   }
 
   async update(id: number, param: UpdateRoleParams) {
-    const role = await this.em.findOne(Role, { id });
+    const role = await this.em.findOne(RoleSchema, { id });
     if (!role) {
-      throw new BusinessException("角色不存在", RoleErrorCode.ROLE_NOT_FOUND, {
+      throw new BusinessException("Role not found", RoleErrorCode.ROLE_NOT_FOUND, {
         id,
       });
     }
@@ -103,23 +105,27 @@ export class RoleService {
   }
 
   async delete(id: number) {
-    const role = await this.em.findOne(Role, { id });
+    const role = await this.em.findOne(RoleSchema, { id });
     if (!role) {
-      throw new BusinessException("角色不存在", RoleErrorCode.ROLE_NOT_FOUND, {
+      throw new BusinessException("Role not found", RoleErrorCode.ROLE_NOT_FOUND, {
         id,
       });
     }
 
-    const userRoleCount = await this.em.count(UserRole, { role: id });
+    const userRoleCount = await this.em.count(UserRoleSchema, { role: id });
     if (userRoleCount > 0) {
-      throw new BusinessException("角色已分配给用户，无法删除", RoleErrorCode.ROLE_ASSIGNED, {
-        id,
-        userCount: userRoleCount,
-      });
+      throw new BusinessException(
+        "Role has assigned users and cannot be deleted",
+        RoleErrorCode.ROLE_ASSIGNED,
+        {
+          id,
+          userCount: userRoleCount,
+        }
+      );
     }
 
     await this.em.transactional(async (em) => {
-      await em.nativeDelete(RolePermission, { role: id });
+      await em.nativeDelete(RolePermissionSchema, { role: id });
       em.remove(role);
       await em.flush();
     });
@@ -127,31 +133,38 @@ export class RoleService {
 
   async setPermissions(params: SetPermissionsParams) {
     const { roleId, permissionIds } = params;
-    const role = await this.em.findOne(Role, { id: roleId });
+    const role = await this.em.findOne(RoleSchema, { id: roleId });
     if (!role) {
-      throw new BusinessException("角色不存在", RoleErrorCode.ROLE_NOT_FOUND, {
+      throw new BusinessException("Role not found", RoleErrorCode.ROLE_NOT_FOUND, {
         id: roleId,
       });
     }
 
     const uniquePermissionIds = Array.from(new Set(permissionIds));
     if (uniquePermissionIds.length > 0) {
-      const permissions = await this.em.find(Permission, { id: { $in: uniquePermissionIds } });
+      const permissions = await this.em.find(PermissionSchema, {
+        id: { $in: uniquePermissionIds },
+      });
       if (permissions.length !== uniquePermissionIds.length) {
-        throw new BusinessException("存在无效的权限ID", RoleErrorCode.PERMISSION_NOT_FOUND, {
-          permissionIds: uniquePermissionIds,
-        });
+        throw new BusinessException(
+          "Invalid permission ID detected",
+          RoleErrorCode.PERMISSION_NOT_FOUND,
+          {
+            permissionIds: uniquePermissionIds,
+          }
+        );
       }
     }
 
     await this.em.transactional(async (em) => {
-      await em.nativeDelete(RolePermission, { role: roleId });
+      await em.nativeDelete(RolePermissionSchema, { role: roleId });
 
       for (const permissionId of uniquePermissionIds) {
-        const rolePermission = new RolePermission();
-        rolePermission.role = em.getReference(Role, roleId);
-        rolePermission.permission = em.getReference(Permission, permissionId);
-        em.persist(rolePermission);
+        const relation = em.create(RolePermissionSchema, {
+          role: em.getReference(RoleSchema, roleId),
+          permission: em.getReference(PermissionSchema, permissionId),
+        });
+        em.persist(relation);
       }
 
       await em.flush();
@@ -159,9 +172,9 @@ export class RoleService {
   }
 
   async getPermissions(roleId: number): Promise<RolePermissionTreeNode[]> {
-    const role = await this.em.findOne(Role, { id: roleId });
+    const role = await this.em.findOne(RoleSchema, { id: roleId });
     if (!role) {
-      throw new BusinessException("角色不存在", RoleErrorCode.ROLE_NOT_FOUND, {
+      throw new BusinessException("Role not found", RoleErrorCode.ROLE_NOT_FOUND, {
         id: roleId,
       });
     }
@@ -169,7 +182,7 @@ export class RoleService {
     const rolePermissionRelations = role.isSuperAdmin
       ? []
       : await this.em.find(
-          RolePermission,
+          RolePermissionSchema,
           { role: roleId },
           {
             populate: ["permission"],
@@ -177,11 +190,11 @@ export class RoleService {
         );
 
     const checkedPermissionIds = role.isSuperAdmin
-      ? new Set((await this.em.find(Permission, {})).map((permission) => permission.id))
+      ? new Set((await this.em.find(PermissionSchema, {})).map((permission) => permission.id))
       : new Set(rolePermissionRelations.map((relation) => relation.permission.id));
 
     const menus = await this.em.find(
-      Menu,
+      MenuSchema,
       {},
       {
         orderBy: { sort: "ASC", id: "ASC" },
@@ -189,7 +202,7 @@ export class RoleService {
     );
 
     const menuPermissions = await this.em.find(
-      MenuPermission,
+      MenuPermissionSchema,
       {},
       {
         populate: ["menu", "permission"],
@@ -212,7 +225,7 @@ export class RoleService {
         actionCode: permission.actionCode,
         type: permission.type,
         sort: permission.sort,
-        description: permission.description,
+        description: permission.description ?? undefined,
         checked: checkedPermissionIds.has(permission.id),
       };
 
@@ -222,6 +235,13 @@ export class RoleService {
       permissionMap.get(relation.menu.id)!.push(permissionInfo);
     }
 
+    return this.buildPermissionTree(menus, permissionMap);
+  }
+
+  private buildPermissionTree(
+    menus: Menu[],
+    permissionMap: Map<number, RolePermissionInfo[]>
+  ): RolePermissionTreeNode[] {
     const nodeMap = new Map<number, RolePermissionTreeNode>();
     const rootMenus: RolePermissionTreeNode[] = [];
 
@@ -231,7 +251,7 @@ export class RoleService {
         code: menu.code,
         name: menu.name,
         path: menu.path,
-        icon: menu.icon,
+        icon: menu.icon ?? undefined,
         sort: menu.sort,
         type: menu.type,
         hidden: menu.hidden,
@@ -251,5 +271,17 @@ export class RoleService {
     }
 
     return rootMenus;
+  }
+
+  private toRoleListResult(
+    role: Pick<Role, "id" | "name" | "code" | "description" | "isSuperAdmin">
+  ): RoleListResult {
+    return {
+      id: role.id,
+      name: role.name,
+      code: role.code,
+      description: role.description ?? undefined,
+      isSuperAdmin: role.isSuperAdmin,
+    };
   }
 }

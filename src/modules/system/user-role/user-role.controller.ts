@@ -1,66 +1,54 @@
-import { Controller, Get, Post, Body, Query } from "@nestjs/common";
-import { UserRoleService } from "./user-role.service";
-import {
-  AssignRolesParams,
-  RemoveRolesParams,
-  GetUserRolesParams,
-  GetRoleUsersParams,
-} from "./user-role.params";
-import { Role } from "@/entities/role.entity";
-import { User } from "@/entities/user.entity";
+import { Body, Controller, Get, Post, Query } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
-import { RequirePermission } from "@/common/decorators/require-permission.decorator";
+import type { Role } from "@/entities/role.entity";
+import type { User } from "@/entities/user.entity";
 import {
   ApiDataArrayResponse,
   ApiSuccessResponse,
 } from "@/common/decorators/api-response.decorator";
+import { RequirePermission } from "@/common/decorators/require-permission.decorator";
 import { RoleListResult } from "../role/role.result";
 import { UserListResult } from "../user/user.result";
+import {
+  AssignRolesParams,
+  GetRoleUsersParams,
+  GetUserRolesParams,
+  RemoveRolesParams,
+} from "./user-role.params";
+import { UserRoleService } from "./user-role.service";
 
-@ApiTags("System user-role - 用户角色")
+@ApiTags("System user-role")
 @ApiBearerAuth("bearer")
 @Controller("user-role")
 export class UserRoleController {
   constructor(private readonly userRoleService: UserRoleService) {}
 
-  /**
-   * 为用户分配角色
-   */
   @Post("assign-roles")
   @RequirePermission("system:user:assign_role")
-  @ApiSuccessResponse("分配角色成功")
+  @ApiSuccessResponse("Assign roles succeeded")
   async assignRoles(@Body() param: AssignRolesParams) {
     await this.userRoleService.assignRoles(param.userId, param.roleIds);
     return { success: true };
   }
 
-  /**
-   * 移除用户角色
-   */
   @Post("remove-roles")
   @RequirePermission("system:user:assign_role")
-  @ApiSuccessResponse("移除角色成功")
+  @ApiSuccessResponse("Remove roles succeeded")
   async removeRoles(@Body() param: RemoveRolesParams) {
     await this.userRoleService.removeRoles(param.userId, param.roleIds);
     return { success: true };
   }
 
-  /**
-   * 获取用户角色列表
-   */
   @Get("user-roles")
   @RequirePermission("system:user:view")
-  @ApiDataArrayResponse(RoleListResult, "获取用户角色成功")
+  @ApiDataArrayResponse(RoleListResult, "Get user roles succeeded")
   async getUserRoles(@Query() query: GetUserRolesParams): Promise<Role[]> {
     return this.userRoleService.getUserRoles(query.userId);
   }
 
-  /**
-   * 获取角色下的用户列表
-   */
   @Get("role-users")
   @RequirePermission("system:role:view")
-  @ApiDataArrayResponse(UserListResult, "获取角色用户成功")
+  @ApiDataArrayResponse(UserListResult, "Get role users succeeded")
   async getRoleUsers(@Query() query: GetRoleUsersParams): Promise<User[]> {
     return this.userRoleService.getRoleUsers(query.roleId);
   }
